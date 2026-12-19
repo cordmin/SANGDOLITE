@@ -457,7 +457,6 @@ td.excel-byte { background-color: #f1f5f9; padding: 12px 8px !important; }
 .rc-fail-title { display: flex; justify-content: center; align-items: center; gap: 6px; }
 #rc-fail-msg { white-space: pre-line; }
 #rc-fail-msg mark { padding: 0 2px; color: inherit; background: linear-gradient(transparent 45%, #fde047 45%, #fde047 90%, transparent 90%); }
-.rc-fail-file { display: inline-block; max-width: 100%; margin-bottom: 10px; padding: 3px 12px; border-radius: 999px; background: #f1f5f9; font-size: 13px; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 .rc-rounded-table { border: 1px solid #94a3b8; border-radius: 10px; overflow: hidden; }
 .rc-rounded-table table { border-collapse: separate; border-spacing: 0; }
 .rc-rounded-table th, .rc-rounded-table td { border: 0; border-right: 1px solid #94a3b8; border-bottom: 1px solid #94a3b8; }

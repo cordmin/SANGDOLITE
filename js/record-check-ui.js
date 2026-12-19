@@ -42,7 +42,7 @@ async function rcAddFiles(list) {
     for (const file of list) {
         if (loaded) { showToast(`파일은 하나만 불러올 수 있어서 '${loaded.name}'만 불러왔어요.`); break; }
         const isPdf = /\.pdf$/i.test(file.name);
-        if (!isPdf && !/\.xlsx?$/i.test(file.name)) { rcLoadFail(file.name, RC_FORM_MSG); continue; }
+        if (!isPdf && !/\.xlsx?$/i.test(file.name)) { rcLoadFail(RC_FORM_MSG); continue; }
         try {
             let records;
             if (isPdf) {
@@ -63,7 +63,7 @@ async function rcAddFiles(list) {
                 });
             }
             if (!records.length) {
-                rcLoadFail(file.name, RC_FORM_MSG);
+                rcLoadFail(RC_FORM_MSG);
                 continue;
             }
             loaded = { name: file.name, records, isPdf };
@@ -73,7 +73,7 @@ async function rcAddFiles(list) {
             rcResults = null;
             rcLoading(null);
         } catch (e) {
-            rcLoadFail(file.name, e?.message === RC_PDF_LOAD_MSG ? RC_PDF_LOAD_MSG : RC_FORM_MSG);
+            rcLoadFail(e?.message === RC_PDF_LOAD_MSG ? RC_PDF_LOAD_MSG : RC_FORM_MSG);
         }
     }
     rcRenderFiles();
@@ -91,11 +91,10 @@ async function rcFixWraps(records) {
     return rcResolveWraps(records, known);
 }
 
-const RC_NEIS_PATH = "'NEIS → 업무메뉴 → 학교생활기록부'";
+const RC_NEIS_PATH = "'학교생활기록부 ▸ 학생부항목별조회'";
 const RC_FORM_MSG = RC_NEIS_PATH + "에서\n다운로드 받은 PDF 또는 엑셀 양식을 이용해주세요.";
-// 불러오기 실패 창: 어떤 파일인지와 무엇을 올리면 되는지 알려 줌
-function rcLoadFail(name, msg) {
-    document.getElementById('rc-fail-file').textContent = name;
+// 불러오기 실패 창: 무엇을 올리면 되는지 알려 줌
+function rcLoadFail(msg) {
     // 나이스 메뉴 길은 형광펜으로 칠함 (글은 textContent로만 넣음)
     const [before, ...after] = msg.split(RC_NEIS_PATH), mark = document.createElement('mark');
     mark.textContent = RC_NEIS_PATH;

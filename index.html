@@ -14,7 +14,7 @@
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
     
     <!-- ?v= 숫자: 파일을 고쳐 올릴 때마다 바꾸면 브라우저가 예전 파일 대신 새 파일을 받아요 -->
-    <link rel="stylesheet" href="css/style.css?v=20261219-import-path-wrap">
+    <link rel="stylesheet" href="css/style.css?v=20261219-check-form-dialog">
 </head>
 <body class="min-h-screen min-[1100px]:h-screen min-[1100px]:overflow-hidden bg-[#0f172a] text-[#1e293b] flex flex-col min-[1100px]:flex-row">
 
@@ -94,7 +94,6 @@
     <!-- 파일을 불러오지 못했을 때 (rcLoadFail) -->
     <dialog id="rc-fail-dialog" class="rc-delete-dialog rc-fail-dialog" aria-labelledby="rc-fail-title" aria-describedby="rc-fail-msg">
         <h2 id="rc-fail-title" class="rc-fail-title">앗? 양식에 맞지 않은 파일인가봐요!</h2>
-        <span id="rc-fail-file" class="rc-fail-file"></span>
         <p id="rc-fail-msg"></p>
         <div class="rc-delete-actions">
             <button type="button" class="guide-btn" onclick="document.getElementById('rc-fail-dialog').close()">닫기</button>
@@ -419,6 +418,6 @@
     <script src="js/app.js?v=20261123-guide-2.1.9"></script>
     <script src="js/record-check.js?v=20261126-subject-form"></script>
     <script src="js/record-spell.js?v=20261124-loan-tab"></script>
-    <script src="js/record-check-ui.js?v=20261219-check-notice-size"></script>
+    <script src="js/record-check-ui.js?v=20261219-check-form-dialog"></script>
 </body>
 </html>
