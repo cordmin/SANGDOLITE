@@ -10,6 +10,7 @@ const ctx = vm.createContext({});
 vm.runInContext(app.match(/function getByteLength\(text\) \{[\s\S]*?\n\}/)[0], ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'js', 'record-check.js'), 'utf8') + ';this.S = RC_DEFAULT_SETTINGS; this.RC_DEFAULT_GUIDE = RC_DEFAULT_GUIDE;', ctx);
 const { rcParseRows, rcCheckAll, rcHighlight, getByteLength, S } = ctx;
+const brief = recs => [...recs].map(r => [r.grade, r.cls, r.num, r.name, r.area, r.subject, r.text].join('|'));
 
 // 위에 제목 줄, 합쳐진 칸, 두 줄로 나뉜 긴 글
 const rows = [
@@ -106,32 +107,6 @@ assert.equal(duplicateIssues(record('가', sentence), record('나', sentence), {
 assert.match(rcHighlight('<b>토익</b>', [{ what: '토익', level: 'no' }]), /&lt;b&gt;<mark class="rc-mark rc-no">토익<\/mark>/);
 console.log('Record check passed');
 
-// PDF: 학생 머리글, 창체 영역 줄, 세특 '과목:' 줄, 행특, 쪽 번호 무시, 다른 쪽으로 이어짐
-const { rcParsePdfLines } = ctx;
-const pdf = rcParsePdfLines([
-    ['학교생활기록부', '1학년 3반 12번 성명 김하나', '7. 창의적 체험활동상황', '학년 영역 시간 특기사항',
-     '1 자율활동 34 학급 회의를 이끌며', '의견을 모음.', '동아리활동 34 과학 실험을 함.', '- 1 -'],
-    ['진로활동 20 진로 탐색을 함.', '수상경력', '교내 과학상', '8. 교과학습발달상황', '세부능력 및 특기사항',
-     '국어: 시를 읽고 감상문을 씀.', '발표를 잘함.', '(2학기)수학: 함수를 탐구함.', '행동특성 및 종합의견', '1 성실하고 책임감이 강함.'],
-    ['2학년 1반 3번 성명 이두리', '행동특성 및 종합의견', '1 친구를 잘 도움.'],
-]);
-const brief = pdf.map(r => [r.name, r.area, r.subject, r.text].join('|'));
-assert.deepEqual([...brief], [
-    '김하나|자율·자치활동||학급 회의를 이끌며 의견을 모음.',
-    '김하나|동아리활동||과학 실험을 함.',
-    '김하나|진로활동||진로 탐색을 함.',
-    '김하나|과목별 세부능력 및 특기사항|국어|시를 읽고 감상문을 씀. 발표를 잘함.',
-    '김하나|과목별 세부능력 및 특기사항|수학|함수를 탐구함.',
-    '김하나|행동특성 및 종합의견||성실하고 책임감이 강함.',
-    '이두리|행동특성 및 종합의견||친구를 잘 도움.',
-]);
-assert.equal(pdf[0].num, '12');
-assert.equal(pdf[6].cls, '1');
-// 생활기록부가 아닌 PDF(기재요령 같은 안내서) 본문 속 '성명'은 학생 이름으로 보지 않음
-assert.equal(rcParsePdfLines([['신입생의 학생정보(성명 제외) 수정', '성명： 성별： 주민등록번호：', '반·번호 성명 항목 교감 교장',
-    '행동특성 및 종합의견', '1 기재 예시 문장임.']]).length, 0);
-console.log('PDF record parse passed');
-
 // 2026 기재요령(중학교) 반영
 const iss = (area, text) => rcCheckAll([{ area, subject: '', name: '가', text }], S, getByteLength)[0].issues;
 assert.ok(iss('자율·자치활동', '교내 토론대회에 참가함.').some(x => x.what === '대회' && x.level === 'no'), '대회는 기재 불가');
@@ -145,9 +120,6 @@ assert.equal(getByteLength('가\r\n나'), 7, 'CRLF도 1바이트');
 assert.equal(S.limits['행동특성 및 종합의견'], 900);
 assert.equal(S.limits['진로활동'], 1500);
 
-// PDF 자유학기활동
-const fr = rcParsePdfLines([['1학년 2반 5번 성명 박세나', '자유학기활동상황', '1 1학기 주제선택활동 34 생태 탐구를 함.', '예술·체육활동 20 합창을 함.']]);
-assert.equal(fr.map(r => r.area + '|' + r.subject + '|' + r.text).join(), '자유학기활동|주제선택활동|생태 탐구를 함.,자유학기활동|예술·체육활동|합창을 함.');
 // 영재교육: 세특에서는 넘어가고, 행동특성에서는 기재 불가
 assert.ok(!iss('과목별 세부능력 및 특기사항', '영재교육원에서 수학 탐구 과정을 수료함.').some(x => x.type === 'forbid'), '세특 영재교육은 괜찮음');
 assert.ok(iss('행동특성 및 종합의견', '영재교육원에서 수학 탐구 과정을 수료함.').some(x => x.type === 'forbid' && x.level === 'no'), '행특 영재교육은 기재 불가');
@@ -229,7 +201,6 @@ console.log('Similar ignores bare numbering passed');
 
 // 나이스 엑셀 실제 모양: 인쇄 쪽 그대로 (쪽마다 '1학년 1반'·머리글·'1 / 9 ○○중학교'), 쪽이 넘어가면 글이 잘림
 {
-    const brief = recs => [...recs].map(r => [r.grade, r.cls, r.num, r.name, r.area, r.subject, r.text].join('|'));
     // 행특: 다음 쪽에 이름이 다시 찍히며 글이 이어짐
     const haeng = rcParseRows([
         ['', '', '', '2026.11.23.'], ['', '학교생활기록부 행동특성 및 종합의견'], ['', '1학년 1반', '', '', '사용자명 : 가'],
@@ -321,6 +292,21 @@ console.log('NEIS club headers passed');
 // 나이스 양식이 아닌 엑셀('성명'·'특기사항' 머리글 없음)은 짐작해 읽지 않음 → 불러오기 실패 창
 assert.equal(rcParseRows([['이름표', '메모'], ['김하나', '아무 글이나 길게 적은 칸'], ['이두리', '다른 글']]).length, 0);
 assert.equal(rcParseRows([['번호', '성명', '점수'], [1, '김하나', 90]]).length, 0);
+assert.equal(rcParseRows([['번호', '성명', '활동 내용'], [1, '김하나', '활동함.']]).length, 0);
+assert.equal(rcParseRows([['성명', '세부능력 및 특기사항'], ['김하나', '탐구함.']]).length, 0);
+assert.deepEqual(brief(rcParseRows([
+    ['학년', '반', '번호', '성명', '영역', '특기사항'],
+    [1, 1, 1, '김하나', '자율활동', '회의를 이끎.'],
+    ['', '', 2, '', '자율활동', '의견을 제시함.'],
+    ['', '', '', '', '진로활동', '직업을 탐색함.'],
+    ['', '', '', '', '', '자료를 읽음.'],
+    [1, 2, 2, '', '진로활동', '발표함.'],
+])), [
+    '1|1|1|김하나|자율·자치활동||회의를 이끎.',
+    '1|1|2||자율·자치활동||의견을 제시함.',
+    '1|1|2||진로활동||직업을 탐색함.자료를 읽음.',
+    '1|2|2||진로활동||발표함.',
+]);
 console.log('non-NEIS excel rejected');
 
 // 과목별 세특 엑셀(교과 담임 출력): '반/번호' 한 칸, 머리글 위 '교과목 : 과학', 쪽마다 날짜·머리글·'1.0 / 2.0'

@@ -52,7 +52,6 @@ async function rcAddFiles(list) {
                     // 반 전체 표 모양 PDF는 엑셀처럼 표로 되살려 읽고, 아니면(학생 한 명씩) 줄 글로 읽음
                     const rows = rcPdfTable(pages);
                     records = rows ? rcParseRows(rows, '', file.name) : [];
-                    if (!records.length) records = rcParsePdfLines(pages, file.name);
                     records = await rcFixWraps(records);
                 } finally { rcLoading(null); }
             } else {

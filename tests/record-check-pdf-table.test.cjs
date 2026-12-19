@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'record-check.js'), 'utf8'), ctx);
-const { rcGroupLines, rcPdfTable, rcParseRows, rcParsePdfLines, rcResolveWraps } = ctx;
+const { rcGroupLines, rcPdfTable, rcParseRows, rcResolveWraps } = ctx;
 const w = (s, x, y, spAfter = null) => ({ s, x, y, w: s.length * 10, h: 10, sp: false, spAfter });
 // 앱처럼 줄바꿈 자리 표시를 정리함 (사전 없이 끝말 짐작)
 const brief = recs => [...rcResolveWraps([...recs], null)].map(r => [r.grade, r.cls, r.num, r.name, r.area, r.text].join('|'));
@@ -31,6 +31,13 @@ assert.deepEqual(brief(rcParseRows(rows, '', '세특.pdf')), [
     '1|3|1|김하나|과목별 세부능력 및 특기사항|시를 읽고 감상문을 씀. 발표를 잘함.',
     '1|3|2|이두리|과목별 세부능력 및 특기사항|친구를 도움. 성실함. 이어지는 글.',
 ]);
+const unnamedSetuk = setuk.map(lines => lines.map(line => ({
+    ...line, words: line.words.filter(word => !['김하나', '이두리'].includes(word.s)),
+})));
+assert.deepEqual(brief(rcParseRows(rcPdfTable(unnamedSetuk), '', '세특.pdf')), [
+    '1|3|1||과목별 세부능력 및 특기사항|시를 읽고 감상문을 씀. 발표를 잘함.',
+    '1|3|2||과목별 세부능력 및 특기사항|친구를 도움. 성실함. 이어지는 글.',
+]);
 
 // 창체: 2단 머리글, 영역 칸은 영역 글의 가운데, 학생 칸은 그 학생 영역들의 가운데
 const cc = [rcGroupLines([
@@ -50,15 +57,18 @@ assert.deepEqual(brief(rcParseRows(rcPdfTable(cc), '', '창체.pdf')), [
 ]);
 
 // 학생 한 명씩 나온 생기부 PDF는 표로 보지 않음 (학적사항 '번호 담임성명' 머리글)
-const personal = [rcGroupLines([w('학년 반 번호 담임성명', 20, 800), w('1 3 12 박선생', 20, 788), w('1학년 3반 12번 성명 김하나', 20, 770)])];
-assert.equal(rcPdfTable(personal), null);
-// 줄 글 방식에서도 줄 끝 띄어쓰기 정보를 씀: 낱말 중간에서 줄이 바뀌면 붙임
-const txt = rcParsePdfLines([[
-    { text: '1학년 3반 12번 성명 김하나' }, { text: '행동특성 및 종합의견' },
-    { text: '1 책임감이 강하고 꼼꼼', endSp: false }, { text: '하게 일을 처리함.' },
-]]);
-assert.equal(txt[0].text, '책임감이 강하고 꼼꼼하게 일을 처리함.');
-
+for (const name of ['김하나', '']) {
+    const personal = [rcGroupLines([
+        w('학교생활기록부', 20, 820), w('학년 반 번호 담임성명', 20, 800),
+        w('1 3 12 박선생', 20, 788), w('1학년 3반 12번 성명 ' + name, 20, 770),
+        w('행동특성 및 종합의견', 20, 750), w('1 책임감 있게 행동함.', 20, 730),
+    ])];
+    assert.equal(rcPdfTable(personal), null);
+}
+assert.equal(rcPdfTable([rcGroupLines([
+    w('번호', 20, 780), w('성명', 60, 780), w('활동 내용', 200, 780),
+    w('1', 20, 748), w('김하나', 60, 748), w('자료를 정리함.', 200, 748),
+])]), null);
 // 표 칸(네모)이 있으면 번호 위치와 상관없이 칸 위아래 끝으로 학생을 가름. '학년 학기'처럼 붙은 머리글은 따로 읽음
 {
     const L = (y, ...ws) => ws.map(([s, x]) => w(s, x, y));

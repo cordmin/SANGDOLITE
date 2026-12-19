@@ -190,9 +190,9 @@ function rcEscape(s) {
 // 나이스 엑셀은 위쪽에 제목 줄이 몇 줄 있고, 그 아래 '성명' 같은 머리글 줄이 있음.
 // 긴 글은 여러 줄로 나뉘어 있기도 해서, 이름 없이 글만 있는 줄은 바로 위 학생 글에 이어 붙임.
 const RC_HEAD = {
-    grade: /^학\s*년$/, cls: /^반$/, clsnum: /^반\s*\/\s*번\s*호$/, term: /^학\s*기$/, num: /^번\s*호?$/, name: /성\s*명|^이\s*름$/,
-    subject: /과\s*목/, part: /영\s*역|활\s*동\s*명|^구\s*분$/,
-    text: /특\s*기\s*사\s*항|종\s*합\s*의\s*견|세\s*부\s*능\s*력|활\s*동\s*내\s*용|^내\s*용$/
+    grade: /^학년$/, cls: /^반$/, clsnum: /^반\/번호$/, term: /^학기$/, num: /^번호?$/, name: /^(?:성명|이름)$/,
+    subject: /^과목(?:명)?$/, part: /^(?:영역|활동명|구분)$/,
+    text: /^(?:(?:과목별|개인별)?세부능력(?:및)?특기사항|(?:행동특성및)?종합의견|특기사항)$/
 };
 
 function rcGuessArea(...hints) {
@@ -212,20 +212,21 @@ function rcParseRows(rows, sheetName = '', fileName = '') {
     const headOf = r => {
         const found = {};
         (r || []).forEach((v, c) => {
-            const t = String(v ?? '').trim();
+            const t = rcNorm(String(v ?? ''));
             for (const [k, re] of Object.entries(RC_HEAD)) if (found[k] == null && re.test(t)) found[k] = c;
         });
         return found;
     };
+    const hasStudentColumns = f => f.name != null && (f.num != null || f.clsnum != null);
     let headRow = -1, col = {};
     for (let i = 0; i < Math.min(rows.length, 20); i++) {
         const found = headOf(rows[i]);
-        if (found.name != null) { headRow = i; col = found; break; }
+        if (hasStudentColumns(found)) { headRow = i; col = found; break; }
     }
     // 중간에 칸 배치가 다른 머리글이 나오면(< 체육·예술 > 아래) 거기서부터 따로 읽음
     for (let j = headRow + 2; headRow >= 0 && j < rows.length; j++) {
         const f = headOf(rows[j]);
-        if (f.name == null || f.text == null || JSON.stringify(f) === JSON.stringify(col)) continue;
+        if (!hasStudentColumns(f) || f.text == null || JSON.stringify(f) === JSON.stringify(col)) continue;
         const head = rcParseRows(rows.slice(0, j), sheetName, fileName), rest = rcParseRows(rows.slice(j), sheetName, fileName);
         rest.forEach(r => { r.grade ||= head[0]?.grade || ''; r.cls ||= head[0]?.cls || ''; });
         return [...head, ...rest];
@@ -233,10 +234,10 @@ function rcParseRows(rows, sheetName = '', fileName = '') {
     // 나이스 창체·자유학기는 머리글이 두 줄 (번호·성명 | 영역·특기사항)
     const headRows = headRow >= 0 ? [rows[headRow] || []] : [];
     const next = rows[headRow + 1] || [];
-    if (headRow >= 0 && !next.some(v => RC_HEAD.name.test(String(v ?? '').trim()))) {
+    if (headRow >= 0 && !next.some(v => RC_HEAD.name.test(rcNorm(String(v ?? ''))))) {
         let more = false;
         next.forEach((v, c) => {
-            const t = String(v ?? '').trim();
+            const t = rcNorm(String(v ?? ''));
             for (const k of ['part', 'text']) if (t.length <= 12 && col[k] == null && RC_HEAD[k].test(t)) { col[k] = c; more = true; }
         });
         if (more) { headRows.push(next); headRow++; }
@@ -244,11 +245,10 @@ function rcParseRows(rows, sheetName = '', fileName = '') {
     const headWords = new Set(headRows.flat().map(v => rcNorm(String(v ?? ''))).filter(Boolean));
     const data = rows.slice(headRow + 1);
 
-    // 나이스 양식은 '성명'과 '특기사항(종합의견 등)' 머리글이 꼭 있음. 없으면 짐작하지 않고 양식이 아니라고 봄
-    if (headRow < 0 || col.text == null) return [];
-
-    const headText = headRow >= 0 ? (rows[headRow] || []).join(' ') : '';
-    const sheetArea = rcGuessArea(headText.match(RC_HEAD.text)?.[0], sheetName, fileName);
+    // 학생 식별 열과 나이스 기록 열의 머리글로 양식을 판단함. 성명 칸 값은 비워도 됨.
+    const recordHead = headRows.map(row => cell(row, col.text)).find(value => RC_HEAD.text.test(rcNorm(value)));
+    if (!recordHead || (rcNorm(recordHead) === '특기사항' && col.part == null && col.subject == null && col.grade == null)) return [];
+    const sheetArea = rcGuessArea(recordHead, sheetName, fileName);
     const out = [];
     let last = null, carry = {}, fixedSubject = '';
     const RC_CLASS_CELL = /^([1-6])\s*학년\s*(\d{1,2})\s*반$/;
@@ -273,19 +273,24 @@ function rcParseRows(rows, sheetName = '', fileName = '') {
         if (/^<.*>$/.test(rcNorm(cell(r, col.subject)))) continue;   // < 체육·예술(음악/미술) >
         // 합쳐진 칸 때문에 비어 보이는 학년·반·번호·이름·과목은 위 줄 값을 이어 씀
         const newKind = !!(cell(r, col.subject) || cell(r, col.part)); // 같은 학생의 다른 과목·영역 줄
-        for (const k of ['grade', 'cls', 'term', 'num', 'name', 'subject', 'part']) { const v = cell(r, col[k]); if (v) carry[k] = v; }
         const cn = cell(r, col.clsnum).match(/^(\d+)\s*\/\s*(\d+)$/);   // '반/번호' 칸의 '1/3'
+        const num = cn?.[2] || cell(r, col.num);
+        const numberedRow = /^\d+(?:\.0+)?$/.test(num);
+        const rowCls = cn?.[1] || cell(r, col.cls);
+        const rowGrade = cell(r, col.grade);
+        if (numberedRow && (num !== carry.num || (rowCls && rowCls !== carry.cls) || (rowGrade && rowGrade !== carry.grade))) carry.name = '';
+        for (const k of ['grade', 'cls', 'term', 'num', 'name', 'subject', 'part']) { const v = cell(r, col[k]); if (v) carry[k] = v; }
         if (cn) { carry.cls = cn[1]; carry.num = cn[2]; }
         let name = cell(r, col.name);
         if (!name) {
-            if (!newKind || !carry.name) {
+            if (!numberedRow && (!newKind || !(carry.name || carry.num))) {
                 // 동아리마다 따로 있는 엑셀 줄('(동아리)(1시간) …')은 줄을 바꿔 잇고, 쪽 넘김으로 잘린 글은 그대로 이어 붙임
                 if (text && last) last.text += (new RegExp('^' + RC_AUTO_HEAD.source).test(text) ? '\n' : '') + text;
                 continue;
             }
-            name = carry.name;
+            name = carry.name || '';
         }
-        if (RC_HEAD.name.test(name)) continue; // 중간에 다시 나오는 머리글 줄
+        if (RC_HEAD.name.test(rcNorm(name))) continue; // 중간에 다시 나오는 머리글 줄
         const rec = {
             grade: carry.grade || '', cls: carry.cls || '', num: cell(r, col.name) && col.num != null ? cell(r, col.num) : carry.num || '', name,
             subject: col.subject != null ? carry.subject || '' : fixedSubject,
@@ -294,7 +299,7 @@ function rcParseRows(rows, sheetName = '', fileName = '') {
         };
         if (col.part != null && carry.part && (rec.area === RC_FREE || !rcGuessArea(carry.part))) rec.subject = rec.subject || rcNorm(carry.part);
         // 쪽이 넘어가며 이름이 다시 찍힌 줄: 같은 학생·영역·과목·학기면 앞 글에 이어 붙임
-        if (last && ['num', 'name', 'area', 'subject', 'term'].every(k => last[k] === rec[k])) { last.text += text; continue; }
+        if (last && ['cls', 'num', 'name', 'area', 'subject', 'term'].every(k => last[k] === rec[k])) { last.text += text; continue; }
         out.push(last = rec);
     }
     return rcSplitSubjects(out).map(({ term, ...rec }) => rec);
@@ -317,12 +322,6 @@ function rcSplitSubjects(recs) {
 // ───────── PDF 읽기 ─────────
 // 나이스 학교생활기록부 PDF에서 뽑은 글 줄(쪽마다 줄 배열)을 학생·영역별 기록으로 나눔.
 // 표 모양이 쪽마다 조금씩 달라서, 칸 제목과 줄 머리(자율활동, '국어:' 등)를 보고 짐작함.
-const RC_PDF_SKIP_SECTION = /인적\s*·?\s*학적|학적\s*사항|출결\s*상황|수상\s*경력|자격증|봉사\s*활동\s*실적|독서\s*활동|교과\s*학습\s*발달\s*상황\s*$/;
-const RC_PDF_NOISE = /^\s*(?:-?\s*\d+\s*-?|\d+\s*\/\s*\d+|\d+\s*쪽)\s*$|출력일|발급|본\s*(?:문서|증명서)|^\s*학교생활기록부\s*$|^\s*(?:학년|과\s*목|영\s*역|시\s*간|특\s*기\s*사\s*항|\s)+$/;
-const RC_PDF_ACT = /^(?:([1-3])\s+)?(자율(?:\s*[·･]\s*자치)?|동아리|진로)\s*활동\s*(?:\d+\s*(?:시간)?)?\s*(.*)$/;
-const RC_PDF_FREE = /^(?:([1-3])\s+)?(?:[12]\s*학기\s+)?(진로\s*탐색|주제\s*선택|예술\s*[·･]?\s*체육|동아리)\s*활동\s*(?:\d+\s*(?:시간)?)?\s*(.*)$/;
-const RC_PDF_SUBJ = /^(?:\(\s*[12]\s*학기\s*\)\s*)?([가-힣A-Za-z][가-힣A-Za-z0-9ⅠⅡⅢ·\s]{0,14}?)\s*[:：]\s*(.*)$/;
-
 // 줄이 바뀌는 자리에 원래 띄어쓰기가 있었는지: PDF에서 알아낸 값(endSp)이 있으면 그대로 쓰고,
 // 없으면 한국어 끝말로 짐작함 (다음 줄이 '을·에서·함' 같은 조사·어미로 시작하면 붙이고, 앞 줄이 조사·어미·문장부호로 끝나면 띄움)
 const RC_WORD_END = /([을를은는이가에의와과로도만며고서여면나지게니든요함음임됨듯것등및중때후전내외간]|[.,)\]’”'"·…:;!?%])$/;
@@ -331,72 +330,6 @@ function rcWrapSpace(prev, next, endSp) {
     if (endSp) return true;   // 나이스 PDF는 줄 끝 띄어쓰기를 빼고 찍기도 해서 '없음'은 믿지 않고 아래로 짐작함
     if (/^[.,)\]’”'"·…:;!?%]/.test(next) || RC_NEXT_JOSA.test(next)) return false;
     return RC_WORD_END.test(prev.trim());
-}
-
-function rcParsePdfLines(pages, fileName = '') {
-    const out = [];
-    let who = { grade: '', cls: '', num: '', name: '' };
-    let section = null, last = null, lastEnd = null;
-    let endSp = null;   // 지금 줄 끝에 띄어쓰기가 있었는지 (모르면 null)
-    const start = (area, subject, text, grade) => {
-        if (!who.name) return null;
-        last = { grade: grade || who.grade, cls: who.cls, num: who.num, name: who.name, subject: subject || '', area, text: text || '' };
-        lastEnd = endSp;
-        out.push(last);
-        return last;
-    };
-    const append = t => {
-        if (!last || !t) return;
-        last.text += (last.text && rcWrapSpace(last.text, t, lastEnd) ? ' ' : '') + t;
-        lastEnd = endSp;
-    };
-
-    for (const lines of pages) {
-        for (const raw of lines) {
-            // 줄은 글자만 있거나, rcGroupLines가 만든 { text, endSp } 모양
-            endSp = typeof raw === 'string' ? null : raw.endSp;
-            const line = (typeof raw === 'string' ? raw : raw.text).replace(/\s+/g, ' ').trim();
-            if (!line) continue;
-
-            // 학생 바뀜: '1학년 3반 12번', '성명 홍길동'
-            // '성명'은 줄 맨 앞이나 '…번' 바로 뒤에 있을 때만 이름으로 봄 (본문 속 '성명 제외', '성명： 성별：'은 이름이 아님)
-            const g = line.match(/([1-3])\s*학년\s*(\d{1,2})\s*반\s*(\d{1,2})\s*번/);
-            const n = line.match(/(?:^|\d\s*번\s*)성\s*명\s*[:：]?\s*([가-힣]{2,5})(?![가-힣])(?!\s*[:：])/);
-            if (g || n) {
-                const next = { grade: g ? g[1] : who.grade, cls: g ? g[2] : who.cls, num: g ? g[3] : who.num, name: n ? n[1] : who.name };
-                if (next.name !== who.name || next.num !== who.num) { last = null; section = null; }
-                who = next;
-                continue;
-            }
-
-            // 영역 제목
-            if (/행동\s*특성\s*및\s*종합\s*의견/.test(line)) { section = 'haeng'; last = null; continue; }
-            if (/세부\s*능력\s*및\s*특기\s*사항/.test(line)) { section = 'setuk'; last = null; continue; }
-            if (/창의적\s*체험\s*활동/.test(line)) { section = 'cc'; last = null; continue; }
-            if (/자유\s*학기\s*활동/.test(line)) { section = 'free'; last = null; continue; }
-            if (RC_PDF_SKIP_SECTION.test(line)) { section = 'skip'; last = null; continue; }
-            if (RC_PDF_NOISE.test(line) || section === 'skip' || !section) continue;
-
-            if (section === 'free') {
-                const m = line.match(RC_PDF_FREE);
-                if (m) { start(RC_FREE, m[2].replace(/\s+/g, '') + '활동', m[3], m[1]); continue; }
-                append(line);
-            } else if (section === 'cc') {
-                const m = line.match(RC_PDF_ACT);
-                if (m) { start(rcGuessArea(m[2]), '', m[3], m[1]); continue; }
-                append(line);
-            } else if (section === 'setuk') {
-                const m = line.match(RC_PDF_SUBJ);
-                if (m) { start(RC_SETUK, m[1].trim(), m[2]); continue; }
-                append(line);
-            } else if (section === 'haeng') {
-                const m = line.match(/^([1-3])\s+(.+)$/);
-                if (m || !last) { start(RC_HAENG, '', m ? m[2] : line, m ? m[1] : ''); continue; }
-                append(line);
-            }
-        }
-    }
-    return out;
 }
 
 // ───────── PDF 글 조각 → 줄 ─────────
@@ -654,8 +587,8 @@ function rcPdfSetukRows(pages) {
                 flush(block); block = [];
                 // 학생 칸들 | 특기사항 칸('세부능력 및 특기사항', '행 동 특 성 …'부터 끝까지)
                 const cells = rcPdfHeadCells(ln);
-                let ti = cells.findIndex((_, i) => /^(세부|특기|행동|종합|및)/.test(cells.slice(i).map(c => c.t).join('')));
-                if (ti <= 0) ti = cells.length - 1;
+                const ti = cells.findIndex((_, i) => RC_HEAD.text.test(cells.slice(i).map(c => c.t).join('')));
+                if (ti <= 0) { H = null; continue; }
                 // 위아래 줄에 나뉘어 찍힌 머리글('학적 / 변동구분')도 학생 칸에 넣어 '재학' 같은 글자가 이름·본문에 섞이지 않게 함
                 const near = lines.filter(l => l !== ln && Math.abs(l.y - ln.y) < ln.words[0].h * 1.8 && l.text.length < 20)
                     .flatMap(rcPdfHeadCells).filter(c => c.x1 <= cells[ti].x0 && !cells.some(h => h.x0 < c.x1 && c.x0 < h.x1));
@@ -696,7 +629,7 @@ function rcPdfSetukRows(pages) {
         let last = '';
         students.forEach(s => { last = runSubject[s.run] || last; s.subject ||= last; });
     }
-    return [['학년', '반', '학기', '번호', '성명', '과목', title || '세부능력 및 특기사항'],
+    return [['학년', '반', '학기', '번호', '성명', '과목', title],
         ...students.map(s => [s.grade, s.cls, s.term || '', s.num, s.name, s.subject, rcPdfBody(s.lines)])];
 }
 
@@ -925,7 +858,7 @@ function rcDictMarks(text, spellings, issues) {
 
 function rcWho(rec) {
     const where = [rec.grade && rec.grade + '학년', rec.cls && rec.cls + '반', rec.num && rec.num + '번'].filter(Boolean).join(' ');
-    return (where ? where + ' ' : '') + rec.name;
+    return [where, rec.name].filter(Boolean).join(' ');
 }
 
 // 기록 글에 문제 부분을 표시한 HTML. dict: 사전이 모르는 낱말(밑줄만, '과학고등학교' 속 '학고'처럼 낱말 중간에는 안 그음)
@@ -944,4 +877,4 @@ function rcHighlight(text, issues, dict = [], loan = []) {
     return html.replace(re, m => `<mark class="rc-mark rc-${levelOf(raw.get(m))}">${m}</mark>`).replace(/\n/g, '<br>');
 }
 
-if (typeof module !== 'undefined') module.exports = { RC_DEFAULT_SETTINGS, RC_DEFAULT_GUIDE, rcApplyGuide, rcPattern, RC_TYPES, rcParseRows, rcParsePdfLines, rcGroupLines, rcPdfRects, rcPdfTable, rcWrapWords, rcResolveWraps, rcCheckOne, rcCheckAll, rcMergeSimilar, rcHighlight, rcGuessArea };
+if (typeof module !== 'undefined') module.exports = { RC_DEFAULT_SETTINGS, RC_DEFAULT_GUIDE, rcApplyGuide, rcPattern, RC_TYPES, rcParseRows, rcGroupLines, rcPdfRects, rcPdfTable, rcWrapWords, rcResolveWraps, rcCheckOne, rcCheckAll, rcMergeSimilar, rcHighlight, rcGuessArea };
