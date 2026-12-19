@@ -33,6 +33,10 @@ function showToast(text, type = '') {
 // 파일은 한 번에 하나만 점검함. 여러 개를 고르면 처음 읽힌 파일 하나만 불러옴.
 // 이미 불러온 파일이 있으면 새 파일을 다 읽은 뒤 그 파일로 바꿈 (새 파일을 못 읽으면 지금 파일 그대로)
 async function rcAddFiles(list) {
+    if (list.length && window.location.protocol === 'file:') {
+        showModal('', '<span class="whitespace-nowrap text-[clamp(14px,5vw,19px)]">웹페이지나 localhost로 열어 주세요.</span>');
+        return;
+    }
     const before = rcFiles[0];
     let loaded = null;
     for (const file of list) {
@@ -69,7 +73,7 @@ async function rcAddFiles(list) {
             rcResults = null;
             rcLoading(null);
         } catch (e) {
-            rcLoadFail(file.name, `${RC_FORM_MSG}\n${e.message}`);
+            rcLoadFail(file.name, e?.message === RC_PDF_LOAD_MSG ? RC_PDF_LOAD_MSG : RC_FORM_MSG);
         }
     }
     rcRenderFiles();
@@ -102,13 +106,14 @@ function rcLoadFail(name, msg) {
 
 // PDF 도구는 PDF를 처음 올릴 때만 불러옴 (도구만 받아 오고, 파일은 브라우저 안에서만 읽음)
 const RC_PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const RC_PDF_LOAD_MSG = 'PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.';
 let rcPdfReady = null;
 function rcLoadPdfJs() {
     rcPdfReady ||= new Promise((ok, fail) => {
         const s = document.createElement('script');
         s.src = RC_PDFJS + 'pdf.min.js';
         s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = RC_PDFJS + 'pdf.worker.min.js'; ok(); };
-        s.onerror = () => { rcPdfReady = null; fail(new Error('PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); };
+        s.onerror = () => { rcPdfReady = null; fail(new Error(RC_PDF_LOAD_MSG)); };
         document.head.appendChild(s);
     });
     return rcPdfReady;
@@ -243,8 +248,8 @@ async function rcRun(barFrom = 0) {
         rcQuery = '';
         document.getElementById('rc-search').value = '';
         rcRenderResults();
-    } catch (error) {
-        if (version === rcRunVersion) showToast(`점검을 완료하지 못했어요. ${error.message}`, 'error');
+    } catch {
+        if (version === rcRunVersion) showToast('점검을 완료하지 못했어요. 페이지를 새로고침한 뒤 파일을 다시 올려 주세요.', 'error');
     } finally {
         if (version === rcRunVersion) {
             rcChecking = false;

@@ -11,6 +11,7 @@ const context = vm.createContext({
     RC_DEFAULT_SETTINGS: { limits: {} },
     rcRunVersion: 0, rcChecking: false, rcResults: null, rcTab: 'all', rcQuery: '', toastTimer: null,
     document: { getElementById: id => elements[id] ||= { classList: { toggle() {}, remove() {} }, style: {} } },
+    window: { location: { protocol: 'https:' } },
     setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, rcBarTimer: null,
     rcRenderFiles() {}, rcRenderResults() {}, getByteLength: text => text.length,
     rcCheckAll: (records, settings) => settings.spellings,
@@ -42,9 +43,10 @@ for (const pattern of [/async function rcRun\([^)]*\) \{[\s\S]*?\n\}/, /function
 
     context.rcFiles = [{ records: [{ text: '학교' }] }];
     const failed = context.rcRun();
-    pending[3].reject(new Error('사전 읽기 실패'));
+    pending[3].reject(new Error("Failed to construct 'Worker': file:///internal-path"));
     await failed;
-    assert.match(elements['toast'].textContent, /사전 읽기 실패/);
+    assert.match(elements['toast'].textContent, /새로고침한 뒤 파일을 다시 올려 주세요/);
+    assert.doesNotMatch(elements['toast'].textContent, /Worker|file:\/\//);
     assert.equal(context.rcChecking, false);
     assert.equal(context.rcResults, null);
     assert.equal(elements['rc-loading'].hidden, true);
@@ -58,6 +60,14 @@ for (const pattern of [/async function rcRun\([^)]*\) \{[\s\S]*?\n\}/, /function
     });
     const file = name => ({ name, arrayBuffer: async () => new ArrayBuffer(0) });
     context.rcFiles = [];
+    let localMessage = '';
+    context.showModal = (title, message) => { localMessage = message; };
+    context.window.location.protocol = 'file:';
+    await context.rcAddFiles([file('로컬.xlsx')]);
+    assert.match(localMessage, /웹페이지나 localhost로 열어 주세요\./);
+    assert.doesNotMatch(localMessage, /<br\b/i);
+    assert.equal(context.rcFiles.length, 0, 'HTML 파일을 직접 열었을 때는 파일을 읽기 전에 안내');
+    context.window.location.protocol = 'https:';
     await context.rcAddFiles([file('3반.xlsx'), file('4반.xlsx')]);
     assert.equal(context.rcFiles.map(f => f.name).join(), '3반.xlsx', elements['toast'].textContent);
     assert.match(elements['toast'].textContent, /하나만/);
