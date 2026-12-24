@@ -7,5 +7,7 @@ API키*.txt
 사진 및 영상/
 *.mp4
 
-# 분리된 배포용 독립 레포지토리 (SANGDOLITE-Release)
-생활기록부도우미LITE(작업소스)/
+# dorms-check 로컬 점검·비공개 서류 제외
+.dorms-check/private/
+.dorms-check/
+dorms-check.config.json

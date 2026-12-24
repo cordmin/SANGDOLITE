@@ -14,6 +14,14 @@ body { font-family: 'Pretendard', sans-serif; background-color: #f8fafc; }
 #privacy-dialog::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); }
 .privacy-copy h3 { margin-top: 24px; margin-bottom: 8px; color: #1e293b; font-weight: 700; font-size: 16px; }
 .privacy-copy p + p { margin-top: 10px; }
+.privacy-copy ul, .privacy-copy ol { margin-top: 8px; padding-left: 20px; list-style: revert; }
+.privacy-copy li + li { margin-top: 5px; }
+.privacy-copy .privacy-table-wrap { margin: 10px 0; overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+.privacy-copy table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12.5px; line-height: 1.55; }
+.privacy-copy th, .privacy-copy td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+.privacy-copy th:last-child, .privacy-copy td:last-child { border-right: 0; }
+.privacy-copy tr:last-child td { border-bottom: 0; }
+.privacy-copy th { background: #f1f5f9; color: #0f172a; font-weight: 700; }
 .privacy-copy a { color: #1d4ed8; text-decoration: underline; overflow-wrap: anywhere; }
 
 .hidden-element { display: none !important; }
